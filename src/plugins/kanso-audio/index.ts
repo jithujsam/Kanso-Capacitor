@@ -1,9 +1,12 @@
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { KansoAudioPlugin } from './definitions';
+import { KansoAudioWeb } from './web';
 
-const KansoAudio = registerPlugin<KansoAudioPlugin>('KansoAudio', {
-  web: () => import('./web').then((m) => new m.KansoAudioWeb()),
-});
+const nativePlugin = Capacitor.isPluginAvailable('KansoAudio')
+  ? registerPlugin<KansoAudioPlugin>('KansoAudio')
+  : null;
+
+const KansoAudio: KansoAudioPlugin = nativePlugin ?? new KansoAudioWeb();
 
 export * from './definitions';
 export { KansoAudio };

@@ -240,7 +240,7 @@ export function SettingsScreen() {
           <div className="text-[13px] font-semibold" style={{ color: 'var(--kanso-text-secondary)' }}>
             Kanso (Capacitor Concept)
           </div>
-          <div className="text-[11.5px] mt-0.5">v0.1.0-concept · Offline-First · GPL-3.0-or-later</div>
+          <div className="text-[11.5px] mt-0.5">v0.1.1-concept · Offline-First · GPL-3.0-or-later</div>
         </section>
       </div>
     </motion.div>

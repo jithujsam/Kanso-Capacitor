@@ -206,60 +206,65 @@ export const useKansoStore = create<KansoStore>((set, get) => ({
   toast: null,
 
   init: async () => {
-    const perms = await KansoAudio.checkPermissions();
-    const [snapshot, folderSettings, playback, outputs, eq, profileData] = await Promise.all([
-      KansoAudio.getLibrarySnapshot(),
-      KansoAudio.getFolderSettings(),
-      KansoAudio.getPlaybackState(),
-      KansoAudio.getAudioOutputs(),
-      KansoAudio.getEqualizerState(),
-      KansoAudio.getListeningProfiles(),
-    ]);
+    try {
+      const perms = await KansoAudio.checkPermissions();
+      const [snapshot, folderSettings, playback, outputs, eq, profileData] = await Promise.all([
+        KansoAudio.getLibrarySnapshot(),
+        KansoAudio.getFolderSettings(),
+        KansoAudio.getPlaybackState(),
+        KansoAudio.getAudioOutputs(),
+        KansoAudio.getEqualizerState(),
+        KansoAudio.getListeningProfiles(),
+      ]);
 
-    set({
-      ready: true,
-      audioGranted: perms.audioGranted,
-      songs: snapshot.songs,
-      albums: snapshot.albums,
-      artists: snapshot.artists,
-      folders: snapshot.folders,
-      selectedFoldersOnly: folderSettings.selectedFoldersOnly,
-      directories: folderSettings.directories,
-      playback,
-      audioOutputs: outputs.devices,
-      eq,
-      profiles: profileData.profiles,
-      activeProfileId: profileData.activeProfileId,
-      autoSwitchEnabled: profileData.autoSwitchEnabled,
-    });
+      set({
+        ready: true,
+        audioGranted: perms.audioGranted,
+        songs: snapshot.songs,
+        albums: snapshot.albums,
+        artists: snapshot.artists,
+        folders: snapshot.folders,
+        selectedFoldersOnly: folderSettings.selectedFoldersOnly,
+        directories: folderSettings.directories,
+        playback,
+        audioOutputs: outputs.devices,
+        eq,
+        profiles: profileData.profiles,
+        activeProfileId: profileData.activeProfileId,
+        autoSwitchEnabled: profileData.autoSwitchEnabled,
+      });
 
-    if (playback.currentSong) {
-      await get().loadLyricsForSong(playback.currentSong.id);
-    }
+      if (playback.currentSong) {
+        await get().loadLyricsForSong(playback.currentSong.id);
+      }
 
-    if (!listenersBound) {
-      listenersBound = true;
-      await KansoAudio.addListener('playbackState', (state) => {
-        const prevId = get().playback.currentSong?.id;
-        set({ playback: state });
-        if (state.currentSong && state.currentSong.id !== prevId) {
-          void get().loadLyricsForSong(state.currentSong.id);
-        }
-      });
-      await KansoAudio.addListener('positionTick', ({ positionMs }) => {
-        set((s) => ({ playback: { ...s.playback, positionMs } }));
-      });
-      await KansoAudio.addListener('libraryUpdated', () => {
-        void get().refreshLibrary();
-      });
-      await KansoAudio.addListener('audioOutputsChanged', ({ devices }) => {
-        set({ audioOutputs: devices });
-      });
-      await KansoAudio.addListener('profileSwitched', ({ profile }) => {
-        set({ activeProfileId: profile.id });
-        void KansoAudio.getEqualizerState().then((eqState) => set({ eq: eqState }));
-        get().showToast(`Profile: ${profile.name} (${profile.gearType.replace('_', ' ')})`);
-      });
+      if (!listenersBound) {
+        listenersBound = true;
+        await KansoAudio.addListener('playbackState', (state) => {
+          const prevId = get().playback.currentSong?.id;
+          set({ playback: state });
+          if (state.currentSong && state.currentSong.id !== prevId) {
+            void get().loadLyricsForSong(state.currentSong.id);
+          }
+        });
+        await KansoAudio.addListener('positionTick', ({ positionMs }) => {
+          set((s) => ({ playback: { ...s.playback, positionMs } }));
+        });
+        await KansoAudio.addListener('libraryUpdated', () => {
+          void get().refreshLibrary();
+        });
+        await KansoAudio.addListener('audioOutputsChanged', ({ devices }) => {
+          set({ audioOutputs: devices });
+        });
+        await KansoAudio.addListener('profileSwitched', ({ profile }) => {
+          set({ activeProfileId: profile.id });
+          void KansoAudio.getEqualizerState().then((eqState) => set({ eq: eqState }));
+          get().showToast(`Profile: ${profile.name} (${profile.gearType.replace('_', ' ')})`);
+        });
+      }
+    } catch (err) {
+      console.error('Kanso init failed:', err);
+      set({ ready: true });
     }
   },
 
