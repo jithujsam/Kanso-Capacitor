@@ -1,0 +1,79 @@
+import { Pause, Play, SkipForward } from 'lucide-react';
+import { useKansoStore } from '../store/useKansoStore';
+import { Artwork } from './Artwork';
+
+export function FloatingMiniPlayer() {
+  const { playback, playPause, next, setNowPlayingOpen } = useKansoStore();
+  const { currentSong, isPlaying, positionMs, durationMs } = playback;
+
+  if (!currentSong) return null;
+
+  const progress = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
+
+  return (
+    <div className="px-3 pb-2">
+      <div
+        className="kanso-glass relative overflow-hidden rounded-2xl border flex items-center gap-3 px-2.5 py-2 cursor-pointer active:scale-[0.985] transition-transform"
+        style={{
+          borderColor: 'var(--kanso-hairline)',
+          boxShadow: 'var(--kanso-shadow)',
+        }}
+        onClick={() => setNowPlayingOpen(true)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') setNowPlayingOpen(true);
+        }}
+      >
+        <Artwork src={currentSong.artworkUrl} alt={currentSong.album} className="w-10 h-10" rounded="rounded-lg" />
+
+        <div className="min-w-0 flex-1">
+          <div className="text-[14px] font-semibold truncate leading-tight" style={{ color: 'var(--kanso-text-primary)' }}>
+            {currentSong.title}
+          </div>
+          <div className="text-[12px] truncate leading-tight mt-0.5" style={{ color: 'var(--kanso-text-secondary)' }}>
+            {currentSong.artist}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void playPause();
+            }}
+            className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+            style={{ color: 'var(--kanso-text-primary)' }}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+          >
+            {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void next();
+            }}
+            className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+            style={{ color: 'var(--kanso-text-primary)' }}
+            aria-label="Next track"
+          >
+            <SkipForward className="w-5 h-5 fill-current" />
+          </button>
+        </div>
+
+        {/* 2px bottom progress line */}
+        <div
+          className="absolute bottom-0 left-0 right-0 h-[2px]"
+          style={{ backgroundColor: 'var(--kanso-hairline)' }}
+        >
+          <div
+            className="h-full transition-[width] duration-200 ease-linear"
+            style={{ width: `${progress}%`, backgroundColor: 'var(--kanso-accent)' }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
