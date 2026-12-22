@@ -824,6 +824,28 @@ export class KansoAudioWeb extends WebPlugin implements KansoAudioPlugin {
     this.autoSwitchEnabled = options.enabled;
   }
 
+  async getAppVersion() {
+    return { versionName: '0.1.0-concept', versionCode: 1 };
+  }
+
+  async checkForUpdates() {
+    return {
+      available: false,
+      currentVersion: '0.1.0-concept',
+      latestVersion: '0.1.0-concept',
+      releaseNotes: '',
+      assetName: null,
+      assetSizeBytes: 0,
+      downloadUrl: null,
+      sha256: null,
+      publishedAt: null,
+    };
+  }
+
+  async downloadAndInstallUpdate() {
+    return { status: 'installing' as const };
+  }
+
   override async removeAllListeners() {
     this.stopTicker();
     await super.removeAllListeners();

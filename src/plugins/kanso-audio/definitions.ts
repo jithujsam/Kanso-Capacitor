@@ -171,10 +171,35 @@ export interface KansoAudioPlugin {
   deleteListeningProfile(options: { profileId: string }): Promise<void>;
   setAutoSwitchEnabled(options: { enabled: boolean }): Promise<void>;
 
+  // App Updates (GitHub Releases)
+  getAppVersion(): Promise<{ versionName: string; versionCode: number }>;
+  checkForUpdates(): Promise<AppUpdateInfo>;
+  downloadAndInstallUpdate(options: {
+    downloadUrl: string;
+    assetName: string;
+    sha256?: string | null;
+  }): Promise<{ status: 'installing' | 'permission_required' }>;
+
   // Events
   addListener(eventName: 'playbackState', cb: (state: PlaybackState) => void): Promise<{ remove(): Promise<void> }>;
   addListener(eventName: 'positionTick', cb: (data: { positionMs: number }) => void): Promise<{ remove(): Promise<void> }>;
   addListener(eventName: 'libraryUpdated', cb: () => void): Promise<{ remove(): Promise<void> }>;
   addListener(eventName: 'profileSwitched', cb: (data: { profile: ListeningProfile }) => void): Promise<{ remove(): Promise<void> }>;
   addListener(eventName: 'audioOutputsChanged', cb: (data: { devices: AudioOutputDevice[] }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(
+    eventName: 'updateDownloadProgress',
+    cb: (data: { progress: number; downloadedBytes: number; totalBytes: number }) => void,
+  ): Promise<{ remove(): Promise<void> }>;
+}
+
+export interface AppUpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseNotes: string;
+  assetName: string | null;
+  assetSizeBytes: number;
+  downloadUrl: string | null;
+  sha256: string | null;
+  publishedAt: string | null;
 }

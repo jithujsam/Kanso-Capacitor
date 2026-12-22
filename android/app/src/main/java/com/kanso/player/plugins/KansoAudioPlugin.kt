@@ -487,6 +487,73 @@ class KansoAudioPlugin : Plugin() {
         call.resolve()
     }
 
+    // ---- App Updates (GitHub Releases) ----
+
+    @PluginMethod
+    fun getAppVersion(call: PluginCall) {
+        val (name, code) = com.kanso.player.update.AppUpdateManager.currentVersion(context)
+        call.resolve(JSObject().put("versionName", name).put("versionCode", code))
+    }
+
+    @PluginMethod
+    fun checkForUpdates(call: PluginCall) {
+        pluginScope.launch {
+            runCatching { com.kanso.player.update.AppUpdateManager.checkForUpdates(context) }
+                .onSuccess { info ->
+                    call.resolve(
+                        JSObject()
+                            .put("available", info.available)
+                            .put("currentVersion", info.currentVersion)
+                            .put("latestVersion", info.latestVersion)
+                            .put("releaseNotes", info.releaseNotes)
+                            .put("assetName", info.assetName ?: JSObject.NULL)
+                            .put("assetSizeBytes", info.assetSizeBytes)
+                            .put("downloadUrl", info.downloadUrl ?: JSObject.NULL)
+                            .put("sha256", info.sha256 ?: JSObject.NULL)
+                            .put("publishedAt", info.publishedAt ?: JSObject.NULL)
+                    )
+                }
+                .onFailure { err ->
+                    call.reject(err.message ?: "Failed to check for updates")
+                }
+        }
+    }
+
+    @PluginMethod
+    fun downloadAndInstallUpdate(call: PluginCall) {
+        val url = call.getString("downloadUrl") ?: return call.reject("Missing downloadUrl")
+        val assetName = call.getString("assetName") ?: "kanso-update.apk"
+        val sha256 = call.getString("sha256")
+        pluginScope.launch {
+            runCatching {
+                com.kanso.player.update.AppUpdateManager.downloadAndInstall(
+                    context = context,
+                    downloadUrl = url,
+                    assetName = assetName,
+                    expectedSha256 = sha256,
+                ) { pct, downloaded, total ->
+                    notifyListeners(
+                        "updateDownloadProgress",
+                        JSObject()
+                            .put("progress", pct)
+                            .put("downloadedBytes", downloaded)
+                            .put("totalBytes", total),
+                    )
+                }
+            }
+                .onSuccess { result ->
+                    val status = when (result) {
+                        com.kanso.player.update.InstallResult.INSTALLING -> "installing"
+                        com.kanso.player.update.InstallResult.PERMISSION_REQUIRED -> "permission_required"
+                    }
+                    call.resolve(JSObject().put("status", status))
+                }
+                .onFailure { err ->
+                    call.reject(err.message ?: "Update download failed")
+                }
+        }
+    }
+
     // ---- Serialization helpers ----
 
     private fun hasAudioPermission(): Boolean {

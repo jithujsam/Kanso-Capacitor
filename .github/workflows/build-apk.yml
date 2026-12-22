@@ -6,6 +6,9 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -37,12 +40,44 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Run Kotlin unit tests & assemble debug APK
+      - name: Resolve release version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER="0.1.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "version_name=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Run Kotlin unit tests & assemble APK
         working-directory: android
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+        run: >
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
+          -PAPP_VERSION_NAME=${{ steps.version.outputs.version_name }}
+          -PAPP_VERSION_CODE=${{ steps.version.outputs.version_code }}
+
+      - name: Rename APK and generate SHA-256 checksum
+        run: |
+          APK_NAME="Kanso-v${{ steps.version.outputs.version_name }}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "${APK_NAME}"
+          sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kanso-concept-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Kanso-apk
+          path: |
+            ${{ env.apk_name }}
+            ${{ env.apk_name }}.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ${{ env.apk_name }}
+            ${{ env.apk_name }}.sha256

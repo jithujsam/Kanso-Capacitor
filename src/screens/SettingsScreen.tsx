@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, FolderCog, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, FolderCog, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useKansoStore, type ThemeMode } from '../store/useKansoStore';
 import type { AudioOutputMode } from '../plugins/kanso-audio';
@@ -17,6 +17,13 @@ export function SettingsScreen() {
     themeMode,
     amoled,
     showLyrics,
+    autoCheckUpdates,
+    appVersion,
+    updateInfo,
+    checkingUpdate,
+    downloadingUpdate,
+    updateProgress,
+    updateError,
     audioOutputMode,
     replayGainEnabled,
     sleepTimerMinutes,
@@ -25,6 +32,9 @@ export function SettingsScreen() {
     setThemeMode,
     setAmoled,
     setShowLyrics,
+    setAutoCheckUpdates,
+    checkForUpdates,
+    downloadAndInstallUpdate,
     setAudioOutputMode,
     setReplayGainEnabled,
     setSleepTimer,
@@ -235,12 +245,108 @@ export function SettingsScreen() {
           </div>
         </section>
 
+        {/* Updates */}
+        <section>
+          <h2 className="text-[12.5px] font-semibold uppercase tracking-wider mb-2.5 px-1" style={{ color: 'var(--kanso-text-tertiary)' }}>
+            Updates
+          </h2>
+          <div className="rounded-2xl border overflow-hidden" style={{ backgroundColor: 'var(--kanso-card)', borderColor: 'var(--kanso-hairline)' }}>
+            <label className="flex items-center justify-between px-4 py-3.5 cursor-pointer">
+              <div>
+                <div className="text-[15px] font-medium">Auto-check on launch</div>
+                <div className="text-[12px]" style={{ color: 'var(--kanso-text-tertiary)' }}>
+                  Checks GitHub Releases only — never affects playback
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoCheckUpdates}
+                onChange={(e) => setAutoCheckUpdates(e.target.checked)}
+                className="accent-[var(--kanso-accent)]"
+              />
+            </label>
+
+            <button
+              type="button"
+              disabled={checkingUpdate || downloadingUpdate}
+              onClick={() => void checkForUpdates(true)}
+              className="w-full flex items-center gap-3 px-4 py-3.5 border-t cursor-pointer disabled:opacity-50"
+              style={{ borderColor: 'var(--kanso-hairline)' }}
+            >
+              <RefreshCw className={`w-4.5 h-4.5 ${checkingUpdate ? 'animate-spin' : ''}`} style={{ color: 'var(--kanso-text-secondary)' }} />
+              <span className="flex-1 text-left text-[15px] font-medium">
+                {checkingUpdate ? 'Checking for updates…' : 'Check for Updates'}
+              </span>
+              <span className="text-[12px] tabular-nums" style={{ color: 'var(--kanso-text-tertiary)' }}>
+                v{appVersion.replace(/^v/i, '')}
+              </span>
+            </button>
+
+            {updateError && (
+              <div className="px-4 py-2.5 border-t text-[12px]" style={{ borderColor: 'var(--kanso-hairline)', color: 'var(--kanso-accent)' }}>
+                {updateError}
+              </div>
+            )}
+
+            {updateInfo?.available && (
+              <div className="px-4 py-3.5 border-t space-y-3" style={{ borderColor: 'var(--kanso-hairline)' }}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[14px] font-semibold">
+                    Update ready · {updateInfo.latestVersion}
+                  </span>
+                  {updateInfo.assetSizeBytes > 0 && (
+                    <span className="text-[11.5px] tabular-nums" style={{ color: 'var(--kanso-text-tertiary)' }}>
+                      {(updateInfo.assetSizeBytes / (1024 * 1024)).toFixed(1)} MB
+                    </span>
+                  )}
+                </div>
+
+                {updateInfo.releaseNotes && (
+                  <p className="text-[12px] whitespace-pre-line line-clamp-4 leading-relaxed" style={{ color: 'var(--kanso-text-secondary)' }}>
+                    {updateInfo.releaseNotes}
+                  </p>
+                )}
+
+                {downloadingUpdate && (
+                  <div className="space-y-1">
+                    <div className="w-full h-[2px]" style={{ backgroundColor: 'var(--kanso-hairline)' }}>
+                      <div
+                        className="h-full transition-[width] duration-150"
+                        style={{ width: `${updateProgress}%`, backgroundColor: 'var(--kanso-text-primary)' }}
+                      />
+                    </div>
+                    <div className="text-[11px] tabular-nums text-right" style={{ color: 'var(--kanso-text-tertiary)' }}>
+                      Downloading {updateProgress}%
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={downloadingUpdate || !updateInfo.downloadUrl}
+                  onClick={() => void downloadAndInstallUpdate()}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[13.5px] font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--kanso-text-primary)',
+                    color: 'var(--kanso-bg)',
+                  }}
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{downloadingUpdate ? 'Downloading…' : 'Download & Install'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
+
         {/* About */}
         <section className="text-center pt-2 pb-4" style={{ color: 'var(--kanso-text-tertiary)' }}>
           <div className="text-[13px] font-semibold" style={{ color: 'var(--kanso-text-secondary)' }}>
-            Kanso (Capacitor Concept)
+            Kanso
           </div>
-          <div className="text-[11.5px] mt-0.5">v0.1.0-concept · Offline-First · GPL-3.0-or-later</div>
+          <div className="text-[11.5px] mt-0.5 tabular-nums">
+            v{appVersion.replace(/^v/i, '')} · Offline-First · GPL-3.0-or-later
+          </div>
         </section>
       </div>
     </motion.div>
