@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   KansoAudio,
   type Album,
+  type AppUpdateInfo,
   type Artist,
   type AudioOutputDevice,
   type AudioOutputMode,
@@ -36,9 +37,18 @@ interface KansoStore {
   themeMode: ThemeMode;
   amoled: boolean;
   showLyrics: boolean;
+  autoCheckUpdates: boolean;
   audioOutputMode: AudioOutputMode;
   replayGainEnabled: boolean;
   sleepTimerMinutes: number;
+
+  // App Updates
+  appVersion: string;
+  updateInfo: AppUpdateInfo | null;
+  checkingUpdate: boolean;
+  downloadingUpdate: boolean;
+  updateProgress: number;
+  updateError: string | null;
 
   // Library
   songs: Song[];
@@ -76,9 +86,14 @@ interface KansoStore {
   setThemeMode: (mode: ThemeMode) => void;
   setAmoled: (amoled: boolean) => void;
   setShowLyrics: (show: boolean) => void;
+  setAutoCheckUpdates: (enabled: boolean) => void;
   setAudioOutputMode: (mode: AudioOutputMode) => Promise<void>;
   setReplayGainEnabled: (enabled: boolean) => Promise<void>;
   setSleepTimer: (minutes: number) => Promise<void>;
+
+  // App Update Actions
+  checkForUpdates: (manual?: boolean) => Promise<void>;
+  downloadAndInstallUpdate: () => Promise<void>;
 
   // Library Actions
   refreshLibrary: () => Promise<void>;
@@ -129,6 +144,7 @@ function loadPrefs() {
       themeMode: ThemeMode;
       amoled: boolean;
       showLyrics: boolean;
+      autoCheckUpdates: boolean;
       audioOutputMode: AudioOutputMode;
       replayGainEnabled: boolean;
     }>;
@@ -163,9 +179,17 @@ export const useKansoStore = create<KansoStore>((set, get) => ({
   themeMode: initialPrefs.themeMode ?? 'dark',
   amoled: initialPrefs.amoled ?? false,
   showLyrics: initialPrefs.showLyrics ?? true,
+  autoCheckUpdates: initialPrefs.autoCheckUpdates ?? true,
   audioOutputMode: initialPrefs.audioOutputMode ?? 'DIRECT',
   replayGainEnabled: initialPrefs.replayGainEnabled ?? true,
   sleepTimerMinutes: 0,
+
+  appVersion: '0.1.0-concept',
+  updateInfo: null,
+  checkingUpdate: false,
+  downloadingUpdate: false,
+  updateProgress: 0,
+  updateError: null,
 
   songs: [],
   albums: [],
@@ -207,18 +231,20 @@ export const useKansoStore = create<KansoStore>((set, get) => ({
 
   init: async () => {
     const perms = await KansoAudio.checkPermissions();
-    const [snapshot, folderSettings, playback, outputs, eq, profileData] = await Promise.all([
+    const [snapshot, folderSettings, playback, outputs, eq, profileData, verInfo] = await Promise.all([
       KansoAudio.getLibrarySnapshot(),
       KansoAudio.getFolderSettings(),
       KansoAudio.getPlaybackState(),
       KansoAudio.getAudioOutputs(),
       KansoAudio.getEqualizerState(),
       KansoAudio.getListeningProfiles(),
+      KansoAudio.getAppVersion().catch(() => ({ versionName: '0.1.0-concept', versionCode: 1 })),
     ]);
 
     set({
       ready: true,
       audioGranted: perms.audioGranted,
+      appVersion: verInfo.versionName,
       songs: snapshot.songs,
       albums: snapshot.albums,
       artists: snapshot.artists,
@@ -258,8 +284,16 @@ export const useKansoStore = create<KansoStore>((set, get) => ({
       await KansoAudio.addListener('profileSwitched', ({ profile }) => {
         set({ activeProfileId: profile.id });
         void KansoAudio.getEqualizerState().then((eqState) => set({ eq: eqState }));
-        get().showToast(`Profile: ${profile.name} (${profile.gearType.replace('_', ' ')})`);
+        const gearLabel = profile.gearType.replace('_', ' ');
+        get().showToast(`Profile: ${gearLabel} · ${profile.name}`);
       });
+      await KansoAudio.addListener('updateDownloadProgress', ({ progress }) => {
+        set({ updateProgress: progress });
+      });
+    }
+
+    if (get().autoCheckUpdates) {
+      void get().checkForUpdates(false);
     }
   },
 
@@ -463,5 +497,53 @@ export const useKansoStore = create<KansoStore>((set, get) => ({
   setAutoSwitchEnabled: async (enabled) => {
     await KansoAudio.setAutoSwitchEnabled({ enabled });
     set({ autoSwitchEnabled: enabled });
+  },
+
+  setAutoCheckUpdates: (enabled) => {
+    savePrefs({ autoCheckUpdates: enabled });
+    set({ autoCheckUpdates: enabled });
+  },
+
+  checkForUpdates: async (manual = false) => {
+    if (get().checkingUpdate || get().downloadingUpdate) return;
+    set({ checkingUpdate: true, updateError: null });
+    try {
+      const info = await KansoAudio.checkForUpdates();
+      set({
+        checkingUpdate: false,
+        updateInfo: info,
+        appVersion: info.currentVersion || get().appVersion,
+      });
+      if (info.available) {
+        get().showToast(`Update available: ${info.latestVersion}`);
+      } else if (manual) {
+        get().showToast('You are on the latest version');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to check for updates';
+      set({ checkingUpdate: false, updateError: manual ? message : null });
+      if (manual) get().showToast('Update check failed');
+    }
+  },
+
+  downloadAndInstallUpdate: async () => {
+    const info = get().updateInfo;
+    if (!info?.available || !info.downloadUrl || get().downloadingUpdate) return;
+    set({ downloadingUpdate: true, updateProgress: 0, updateError: null });
+    try {
+      const res = await KansoAudio.downloadAndInstallUpdate({
+        downloadUrl: info.downloadUrl,
+        assetName: info.assetName ?? `Kanso-${info.latestVersion}.apk`,
+        sha256: info.sha256,
+      });
+      set({ downloadingUpdate: false });
+      if (res.status === 'permission_required') {
+        get().showToast('Allow "Install unknown apps", then tap Install again');
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Download failed';
+      set({ downloadingUpdate: false, updateProgress: 0, updateError: message });
+      get().showToast('Update download failed');
+    }
   },
 }));

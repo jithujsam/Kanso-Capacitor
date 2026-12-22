@@ -20,7 +20,6 @@ import { useKansoStore } from '../store/useKansoStore';
 import { formatDuration, formatRemaining, isHiRes } from '../utils/format';
 import { findActiveLyricIndex } from '../utils/lrc';
 import { Artwork } from '../components/Artwork';
-import { QualityPill } from '../components/QualityPill';
 
 export function NowPlayingSheet() {
   const {
@@ -95,12 +94,12 @@ export function NowPlayingSheet() {
             {nowPlayingPane === 'none' && (
               <div className="flex flex-col items-center justify-center">
                 <motion.div
-                  animate={{ scale: isPlaying ? 1 : 0.86 }}
-                  transition={{ type: 'spring', damping: 24, stiffness: 260 }}
-                  className="w-full max-w-[320px] aspect-square"
-                  style={{ boxShadow: '0 24px 64px rgba(0,0,0,0.5)' }}
+                  animate={{ scale: isPlaying ? 1 : 0.9 }}
+                  transition={{ type: 'spring', damping: 26, stiffness: 260 }}
+                  className="w-full max-w-[348px] aspect-square"
+                  style={{ boxShadow: '0 22px 56px rgba(0,0,0,0.42)' }}
                 >
-                  <Artwork src={currentSong.artworkUrl} alt={currentSong.album} className="w-full h-full" rounded="rounded-3xl" />
+                  <Artwork src={currentSong.artworkUrl} alt={currentSong.album} className="w-full h-full" rounded="rounded-2xl" />
                 </motion.div>
               </div>
             )}
@@ -285,26 +284,47 @@ export function NowPlayingSheet() {
               </button>
             </div>
 
-            {/* Seek Slider + Timestamps + Quality Pill */}
-            <div className="space-y-2">
-              <input
-                type="range"
-                className="kanso-slider"
-                min={0}
-                max={Math.max(1, durationMs)}
-                value={Math.min(positionMs, durationMs)}
-                onChange={(e) => void seekTo(Number(e.target.value))}
-                aria-label="Seek position"
-              />
-              <div className="flex items-center justify-between text-[11.5px] tabular-nums" style={{ color: 'var(--kanso-text-tertiary)' }}>
+            {/* Edge-to-edge Hairline Seek Bar + Inline Quality Text */}
+            <div className="space-y-2.5">
+              <div className="-mx-7 relative">
+                <div
+                  className="w-full h-[2px] relative"
+                  style={{ backgroundColor: 'var(--kanso-hairline)' }}
+                >
+                  <div
+                    className="h-full"
+                    style={{
+                      width: `${durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0}%`,
+                      backgroundColor: 'var(--kanso-text-primary)',
+                    }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  className="kanso-slider opacity-0 absolute inset-0 -top-2 h-5"
+                  min={0}
+                  max={Math.max(1, durationMs)}
+                  value={Math.min(positionMs, durationMs)}
+                  onChange={(e) => void seekTo(Number(e.target.value))}
+                  aria-label="Seek position"
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] tabular-nums" style={{ color: 'var(--kanso-text-tertiary)' }}>
                 <span>{formatDuration(positionMs)}</span>
-                <QualityPill label={qualityLabel} hiRes={isHiRes(currentSong)} />
+                {qualityLabel && (
+                  <span
+                    className="tracking-[0.06em] uppercase"
+                    style={{ color: isHiRes(currentSong) ? 'var(--kanso-text-secondary)' : 'var(--kanso-text-tertiary)' }}
+                  >
+                    {qualityLabel}
+                  </span>
+                )}
                 <span>{formatRemaining(positionMs, durationMs)}</span>
               </div>
             </div>
 
-            {/* Transport */}
-            <div className="flex items-center justify-between">
+            {/* Bare Balanced Transport */}
+            <div className="flex items-center justify-between py-1">
               <button
                 type="button"
                 onClick={() => void toggleShuffle()}
@@ -312,7 +332,7 @@ export function NowPlayingSheet() {
                 style={{ color: isShuffleEnabled ? 'var(--kanso-accent)' : 'var(--kanso-text-tertiary)' }}
                 aria-label="Shuffle"
               >
-                <Shuffle className="w-5 h-5" />
+                <Shuffle className="w-[18px] h-[18px]" />
               </button>
               <button
                 type="button"
@@ -321,20 +341,16 @@ export function NowPlayingSheet() {
                 style={{ color: 'var(--kanso-text-primary)' }}
                 aria-label="Previous"
               >
-                <SkipBack className="w-8 h-8 fill-current" />
+                <SkipBack className="w-7 h-7 fill-current" />
               </button>
               <button
                 type="button"
                 onClick={() => void playPause()}
-                className="w-18 h-18 rounded-full flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--kanso-text-primary)',
-                  color: 'var(--kanso-bg)',
-                  boxShadow: '0 10px 30px rgba(0,0,0,0.35)',
-                }}
+                className="w-16 h-16 rounded-full flex items-center justify-center active:scale-92 transition-transform cursor-pointer"
+                style={{ color: 'var(--kanso-text-primary)' }}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
               >
-                {isPlaying ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
+                {isPlaying ? <Pause className="w-10 h-10 fill-current" /> : <Play className="w-10 h-10 fill-current ml-1" />}
               </button>
               <button
                 type="button"
@@ -343,7 +359,7 @@ export function NowPlayingSheet() {
                 style={{ color: 'var(--kanso-text-primary)' }}
                 aria-label="Next"
               >
-                <SkipForward className="w-8 h-8 fill-current" />
+                <SkipForward className="w-7 h-7 fill-current" />
               </button>
               <button
                 type="button"
@@ -352,49 +368,49 @@ export function NowPlayingSheet() {
                 style={{ color: repeatMode > 0 ? 'var(--kanso-accent)' : 'var(--kanso-text-tertiary)' }}
                 aria-label="Repeat"
               >
-                {repeatMode === 1 ? <Repeat1 className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
+                {repeatMode === 1 ? <Repeat1 className="w-[18px] h-[18px]" /> : <Repeat className="w-[18px] h-[18px]" />}
               </button>
             </div>
 
             {/* Bottom Pane Switcher */}
-            <div className="flex items-center justify-around pt-1">
+            <div
+              className="flex items-center justify-around pt-3 border-t"
+              style={{ borderColor: 'var(--kanso-hairline)' }}
+            >
               {showLyrics && (
                 <button
                   type="button"
                   onClick={() => setNowPlayingPane('lyrics')}
-                  className="flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl cursor-pointer"
+                  className="flex flex-col items-center gap-1 px-4 py-1 rounded-xl cursor-pointer"
                   style={{
-                    color: nowPlayingPane === 'lyrics' ? 'var(--kanso-accent)' : 'var(--kanso-text-tertiary)',
-                    backgroundColor: nowPlayingPane === 'lyrics' ? 'var(--kanso-accent-soft)' : 'transparent',
+                    color: nowPlayingPane === 'lyrics' ? 'var(--kanso-text-primary)' : 'var(--kanso-text-tertiary)',
                   }}
                 >
-                  <MessageSquareText className="w-5 h-5" />
-                  <span className="text-[10.5px] font-medium">Lyrics</span>
+                  <MessageSquareText className="w-[18px] h-[18px]" />
+                  <span className="text-[10px] font-medium tracking-wide">Lyrics</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setNowPlayingPane('audio')}
-                className="flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl cursor-pointer"
+                className="flex flex-col items-center gap-1 px-4 py-1 rounded-xl cursor-pointer"
                 style={{
-                  color: nowPlayingPane === 'audio' ? 'var(--kanso-accent)' : 'var(--kanso-text-tertiary)',
-                  backgroundColor: nowPlayingPane === 'audio' ? 'var(--kanso-accent-soft)' : 'transparent',
+                  color: nowPlayingPane === 'audio' ? 'var(--kanso-text-primary)' : 'var(--kanso-text-tertiary)',
                 }}
               >
-                <Headphones className="w-5 h-5" />
-                <span className="text-[10.5px] font-medium">Audio</span>
+                <Headphones className="w-[18px] h-[18px]" />
+                <span className="text-[10px] font-medium tracking-wide">Audio</span>
               </button>
               <button
                 type="button"
                 onClick={() => setNowPlayingPane('queue')}
-                className="flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl cursor-pointer"
+                className="flex flex-col items-center gap-1 px-4 py-1 rounded-xl cursor-pointer"
                 style={{
-                  color: nowPlayingPane === 'queue' ? 'var(--kanso-accent)' : 'var(--kanso-text-tertiary)',
-                  backgroundColor: nowPlayingPane === 'queue' ? 'var(--kanso-accent-soft)' : 'transparent',
+                  color: nowPlayingPane === 'queue' ? 'var(--kanso-text-primary)' : 'var(--kanso-text-tertiary)',
                 }}
               >
-                <ListMusic className="w-5 h-5" />
-                <span className="text-[10.5px] font-medium">Queue</span>
+                <ListMusic className="w-[18px] h-[18px]" />
+                <span className="text-[10px] font-medium tracking-wide">Queue</span>
               </button>
             </div>
           </div>
