@@ -87,14 +87,17 @@ export function FloatingMiniPlayer() {
           </button>
         </div>
 
-        {/* 2px bottom progress line */}
+        {/* 2px bottom progress line (GPU-composited) */}
         <div
-          className="absolute bottom-0 left-0 right-0 h-[2px]"
+          className="absolute bottom-0 left-0 right-0 h-[2px] overflow-hidden"
           style={{ backgroundColor: 'var(--kanso-hairline)' }}
         >
           <div
-            className="h-full transition-[width] duration-200 ease-linear"
-            style={{ width: `${progress}%`, backgroundColor: 'var(--kanso-accent)' }}
+            className="h-full w-full origin-left transition-transform duration-500 ease-linear will-change-transform"
+            style={{
+              transform: `scaleX(${progress / 100})`,
+              backgroundColor: 'var(--kanso-accent)',
+            }}
           />
         </div>
       </motion.div>

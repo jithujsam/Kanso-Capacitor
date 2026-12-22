@@ -54,11 +54,21 @@ export function App() {
 
   return (
     <div className="h-full w-full flex flex-col kanso-ambient-bg relative overflow-hidden max-w-md mx-auto">
-      {/* Scrollable active tab */}
+      {/* Scrollable active tab with fluid transition */}
       <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-28">
-        {activeTab === 'listen' && <ListenScreen />}
-        {activeTab === 'library' && <LibraryScreen />}
-        {activeTab === 'search' && <SearchScreen />}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
+            {activeTab === 'listen' && <ListenScreen />}
+            {activeTab === 'library' && <LibraryScreen />}
+            {activeTab === 'search' && <SearchScreen />}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
       {/* Bottom Floating Mini-Player + Tab Bar */}

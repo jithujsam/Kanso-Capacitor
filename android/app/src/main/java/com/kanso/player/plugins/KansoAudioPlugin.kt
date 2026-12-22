@@ -84,7 +84,7 @@ class KansoAudioPlugin : Plugin() {
                 if (svc != null && svc.isPlaying()) {
                     notifyListeners("positionTick", JSObject().put("positionMs", svc.positionMs()))
                 }
-                delay(250L)
+                delay(500L)
             }
         }
     }

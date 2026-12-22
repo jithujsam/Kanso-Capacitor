@@ -1,5 +1,8 @@
 package com.kanso.player.audio
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -8,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -20,10 +25,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.kanso.player.KansoRuntime
 import com.kanso.player.MainActivity
+import com.kanso.player.R
 import com.kanso.player.library.SongRecord
 import com.kanso.player.widget.KansoBarWidget4x1
 import kotlinx.coroutines.CoroutineScope
@@ -39,12 +46,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Foreground Media3 [MediaSessionService] owning Kanso's ExoPlayer instance,
- * 64-bit [EqualizerAudioSink], API 34+ [UsbDacOutputProvider], [AudioDecoderPolicy],
- * [ReplayGainProcessor], sleep timer, continuous [ListeningProfileManager] route watching,
- * and `4x1` widget sync.
- *
- * Includes a thread-safe pending-action queue so calls from [KansoAudioPlugin] made while
- * the service is still starting up are executed immediately in [onCreate] instead of dropped.
+ * system media notification / lock screen controls, 64-bit [EqualizerAudioSink],
+ * API 34+ [UsbDacOutputProvider], [AudioDecoderPolicy], [ReplayGainProcessor],
+ * sleep timer, continuous [ListeningProfileManager] route watching, and `4x1` widget sync.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -63,9 +67,12 @@ class PlaybackService : MediaSessionService() {
         const val ACTION_NEXT = "com.kanso.player.action.NEXT"
         const val ACTION_PREVIOUS = "com.kanso.player.action.PREVIOUS"
 
+        const val NOTIFICATION_CHANNEL_ID = "kanso_playback"
+        const val NOTIFICATION_ID = 1001
+
         /**
-         * Ensures PlaybackService is running and executes [action] immediately if bound,
-         * or queues it to run the instant [onCreate] finishes.
+         * Ensures PlaybackService is running in the foreground when needed and executes
+         * [action] immediately if ready, or queues it to run as soon as [onCreate] finishes.
          */
         fun runOrQueue(context: Context, action: (PlaybackService) -> Unit) {
             val current = instance
@@ -76,8 +83,10 @@ class PlaybackService : MediaSessionService() {
             synchronized(pendingActions) {
                 pendingActions.add(action)
             }
-            val intent = Intent(context.applicationContext, PlaybackService::class.java)
-            runCatching { context.applicationContext.startService(intent) }
+            val app = context.applicationContext
+            val intent = Intent(app, PlaybackService::class.java)
+            runCatching { ContextCompat.startForegroundService(app, intent) }
+                .onFailure { runCatching { app.startService(intent) } }
         }
     }
 
@@ -123,6 +132,15 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         KansoRuntime.ensureInitialized(this)
+        ensureNotificationChannel()
+
+        // Configure Media3's native lock screen / notification controls with Kanso's channel.
+        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId(NOTIFICATION_CHANNEL_ID)
+            .setNotificationId(NOTIFICATION_ID)
+            .build()
+        setMediaNotificationProvider(notificationProvider)
+
         currentOutputMode = KansoRuntime.preferences.audioOutputMode
         replayGain.configure(
             enabled = KansoRuntime.preferences.replayGainEnabled,
@@ -139,20 +157,54 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        mediaSession = MediaSession.Builder(this, player)
+        val session = MediaSession.Builder(this, player)
             .setSessionActivity(sessionActivityIntent)
             .build()
+        mediaSession = session
+        addSession(session)
+
+        // Promote immediately to avoid Android 8+ startForegroundService timeout crash.
+        runCatching {
+            startForeground(NOTIFICATION_ID, buildInitialNotification(sessionActivityIntent))
+        }
 
         KansoRuntime.profileManager.startWatching()
         instance = this
 
-        // Flush any actions queued before the service finished starting up.
         val queued = synchronized(pendingActions) {
             val copy = pendingActions.toList()
             pendingActions.clear()
             copy
         }
         queued.forEach { it(this) }
+    }
+
+    private fun ensureNotificationChannel() {
+        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (mgr.getNotificationChannel(NOTIFICATION_CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                NOTIFICATION_CHANNEL_ID,
+                "Playback Controls",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Lock screen and notification playback controls"
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            mgr.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildInitialNotification(contentIntent: PendingIntent): Notification {
+        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("Kanso")
+            .setContentText("Ready to play")
+            .setContentIntent(contentIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setSilent(true)
+            .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
