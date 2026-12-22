@@ -55,8 +55,12 @@ class KansoAudioPlugin : Plugin() {
 
     override fun load() {
         super.load()
-        KansoRuntime.ensureInitialized(context)
-        startPlaybackService()
+        try {
+            KansoRuntime.ensureInitialized(context)
+        } catch (t: Throwable) {
+            android.util.Log.e("KansoAudio", "Failed to initialize KansoRuntime", t)
+            return
+        }
 
         pluginScope.launch {
             PlaybackService.playbackChanged.collectLatest {
@@ -89,11 +93,6 @@ class KansoAudioPlugin : Plugin() {
         tickJob?.cancel()
         pluginScope.cancel()
         super.handleOnDestroy()
-    }
-
-    private fun startPlaybackService() {
-        val intent = Intent(context, PlaybackService::class.java)
-        runCatching { context.startService(intent) }
     }
 
     // ---- Permissions & Library ----
