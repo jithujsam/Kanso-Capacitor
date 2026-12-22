@@ -12,6 +12,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -41,6 +42,9 @@ import kotlinx.coroutines.launch
  * 64-bit [EqualizerAudioSink], API 34+ [UsbDacOutputProvider], [AudioDecoderPolicy],
  * [ReplayGainProcessor], sleep timer, continuous [ListeningProfileManager] route watching,
  * and `4x1` widget sync.
+ *
+ * Includes a thread-safe pending-action queue so calls from [KansoAudioPlugin] made while
+ * the service is still starting up are executed immediately in [onCreate] instead of dropped.
  */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -50,12 +54,31 @@ class PlaybackService : MediaSessionService() {
         var instance: PlaybackService? = null
             private set
 
+        private val pendingActions = mutableListOf<(PlaybackService) -> Unit>()
+
         private val _playbackChanged = MutableStateFlow(0L)
         val playbackChanged: StateFlow<Long> = _playbackChanged.asStateFlow()
 
         const val ACTION_PLAY_PAUSE = "com.kanso.player.action.PLAY_PAUSE"
         const val ACTION_NEXT = "com.kanso.player.action.NEXT"
         const val ACTION_PREVIOUS = "com.kanso.player.action.PREVIOUS"
+
+        /**
+         * Ensures PlaybackService is running and executes [action] immediately if bound,
+         * or queues it to run the instant [onCreate] finishes.
+         */
+        fun runOrQueue(context: Context, action: (PlaybackService) -> Unit) {
+            val current = instance
+            if (current != null) {
+                action(current)
+                return
+            }
+            synchronized(pendingActions) {
+                pendingActions.add(action)
+            }
+            val intent = Intent(context.applicationContext, PlaybackService::class.java)
+            runCatching { context.applicationContext.startService(intent) }
+        }
     }
 
     private lateinit var player: ExoPlayer
@@ -91,12 +114,15 @@ class PlaybackService : MediaSessionService() {
         override fun onVolumeChanged(volume: Float) {
             replayGain.onVolumeChanged(volume)
         }
+
+        override fun onPlayerError(error: PlaybackException) {
+            notifyStateChanged()
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         KansoRuntime.ensureInitialized(this)
-        instance = this
         currentOutputMode = KansoRuntime.preferences.audioOutputMode
         replayGain.configure(
             enabled = KansoRuntime.preferences.replayGainEnabled,
@@ -118,6 +144,15 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         KansoRuntime.profileManager.startWatching()
+        instance = this
+
+        // Flush any actions queued before the service finished starting up.
+        val queued = synchronized(pendingActions) {
+            val copy = pendingActions.toList()
+            pendingActions.clear()
+            copy
+        }
+        queued.forEach { it(this) }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -171,7 +206,6 @@ class PlaybackService : MediaSessionService() {
             ): AudioSink {
                 val builder = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(mode.usesFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
 
                 if (mode == AudioOutputMode.BIT_PERFECT_USB && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     builder.setAudioOutputProvider(UsbDacOutputProvider(context))
@@ -194,6 +228,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun playQueue(songs: List<SongRecord>, startSongId: String, shuffle: Boolean) {
+        if (songs.isEmpty()) return
         activeQueue = songs
         val startIdx = songs.indexOfFirst { it.id == startSongId }.coerceAtLeast(0)
         val items = songs.map(::toMediaItem)
@@ -280,7 +315,6 @@ class PlaybackService : MediaSessionService() {
         if (mode == currentOutputMode) return
         currentOutputMode = mode
         KansoRuntime.preferences.audioOutputMode = mode
-        // Rebuild ExoPlayer cleanly preserving queue & position
         val savedItems = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
         val savedIdx = player.currentMediaItemIndex.coerceAtLeast(0)
         val savedPos = player.currentPosition.coerceAtLeast(0L)
@@ -343,7 +377,6 @@ class PlaybackService : MediaSessionService() {
     private fun applyReplayGainForCurrent() {
         val song = currentSong() ?: return
         val token = replayGain.nextRequestToken()
-        // Prevent full-volume spike while resolving gain
         player.volume = replayGain.prepareProgrammaticVolume(replayGain.fallbackVolume())
         serviceScope.launch {
             if (!replayGain.isCurrentToken(token)) return@launch
