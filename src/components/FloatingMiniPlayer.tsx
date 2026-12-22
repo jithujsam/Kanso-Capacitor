@@ -1,19 +1,41 @@
 import { Pause, Play, SkipForward } from 'lucide-react';
+import { motion, type PanInfo } from 'framer-motion';
 import { useKansoStore } from '../store/useKansoStore';
+import { hapticTick } from '../utils/haptics';
 import { Artwork } from './Artwork';
 
 export function FloatingMiniPlayer() {
-  const { playback, playPause, next, setNowPlayingOpen } = useKansoStore();
+  const { playback, playPause, next, previous, setNowPlayingOpen } = useKansoStore();
   const { currentSong, isPlaying, positionMs, durationMs } = playback;
 
   if (!currentSong) return null;
 
   const progress = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
 
+  const handleDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    const { offset, velocity } = info;
+    if (offset.y < -45 || velocity.y < -380) {
+      void hapticTick();
+      setNowPlayingOpen(true);
+      return;
+    }
+    if (offset.x < -55 || velocity.x < -420) {
+      void hapticTick();
+      void next();
+    } else if (offset.x > 55 || velocity.x > 420) {
+      void hapticTick();
+      void previous();
+    }
+  };
+
   return (
     <div className="px-3 pb-2">
-      <div
-        className="kanso-glass relative overflow-hidden rounded-2xl border flex items-center gap-3 px-2.5 py-2 cursor-pointer active:scale-[0.985] transition-transform"
+      <motion.div
+        drag
+        dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+        dragElastic={{ left: 0.25, right: 0.25, top: 0.25, bottom: 0.05 }}
+        onDragEnd={handleDragEnd}
+        className="kanso-glass relative overflow-hidden rounded-2xl border flex items-center gap-3 px-2.5 py-2 cursor-pointer active:scale-[0.985] transition-transform touch-pan-y"
         style={{
           borderColor: 'var(--kanso-hairline)',
           boxShadow: 'var(--kanso-shadow)',
@@ -41,6 +63,7 @@ export function FloatingMiniPlayer() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              void hapticTick();
               void playPause();
             }}
             className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
@@ -53,6 +76,7 @@ export function FloatingMiniPlayer() {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              void hapticTick();
               void next();
             }}
             className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform"
@@ -73,7 +97,7 @@ export function FloatingMiniPlayer() {
             style={{ width: `${progress}%`, backgroundColor: 'var(--kanso-accent)' }}
           />
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

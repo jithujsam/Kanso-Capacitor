@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import {
   AlignLeft,
   ChevronDown,
@@ -15,10 +16,12 @@ import {
   Usb,
   Volume2,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
+import { ImpactStyle } from '@capacitor/haptics';
 import { useKansoStore } from '../store/useKansoStore';
 import { formatDuration } from '../utils/format';
 import { findActiveLyricIndex } from '../utils/lrc';
+import { hapticTick } from '../utils/haptics';
 import { Artwork } from '../components/Artwork';
 
 export function NowPlayingSheet() {
@@ -50,6 +53,39 @@ export function NowPlayingSheet() {
   const activeLyricIdx = lyrics.synced ? findActiveLyricIndex(lyrics.synced, positionMs) : -1;
   const hasSynced = Boolean(lyrics.synced && lyrics.synced.length > 0);
   const progressPct = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
+
+  const [heartFlash, setHeartFlash] = useState(false);
+  const lastTapRef = useRef(0);
+
+  const handleArtTap = () => {
+    if (!currentSong) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < 280) {
+      lastTapRef.current = 0;
+      void hapticTick(ImpactStyle.Medium);
+      void toggleFavorite(currentSong.id);
+      setHeartFlash(true);
+      window.setTimeout(() => setHeartFlash(false), 550);
+    } else {
+      lastTapRef.current = now;
+    }
+  };
+
+  const handleArtDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    const { offset, velocity } = info;
+    if (offset.y > 90 || velocity.y > 520) {
+      void hapticTick();
+      setNowPlayingOpen(false);
+      return;
+    }
+    if (offset.x < -70 || velocity.x < -460) {
+      void hapticTick();
+      void next();
+    } else if (offset.x > 70 || velocity.x > 460) {
+      void hapticTick();
+      void previous();
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -188,12 +224,30 @@ export function NowPlayingSheet() {
                 {nowPlayingPane === 'none' && (
                   <div className="flex flex-col items-center justify-center">
                     <motion.div
+                      drag
+                      dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+                      dragElastic={{ left: 0.22, right: 0.22, top: 0.04, bottom: 0.3 }}
+                      onDragEnd={handleArtDragEnd}
+                      onClick={handleArtTap}
                       animate={{ scale: isPlaying ? 1 : 0.94 }}
                       transition={{ type: 'spring', damping: 26, stiffness: 260 }}
-                      className="w-full max-w-[336px] aspect-square"
+                      className="w-full max-w-[336px] aspect-square relative cursor-grab active:cursor-grabbing select-none"
                       style={{ boxShadow: '0 22px 54px rgba(0,0,0,0.45)' }}
                     >
-                      <Artwork src={currentSong.artworkUrl} alt={currentSong.album} className="w-full h-full" rounded="rounded-2xl" />
+                      <Artwork src={currentSong.artworkUrl} alt={currentSong.album} className="w-full h-full pointer-events-none" rounded="rounded-2xl" />
+                      <AnimatePresence>
+                        {heartFlash && (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.55 }}
+                            animate={{ opacity: 1, scale: 1.08 }}
+                            exit={{ opacity: 0, scale: 1.25 }}
+                            transition={{ duration: 0.24 }}
+                            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                          >
+                            <Heart className="w-16 h-16 fill-current drop-shadow-lg" style={{ color: '#FA3C5A' }} />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </motion.div>
                   </div>
                 )}
