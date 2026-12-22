@@ -258,7 +258,8 @@ export const useKansoStore = create<KansoStore>((set, get) => ({
       await KansoAudio.addListener('profileSwitched', ({ profile }) => {
         set({ activeProfileId: profile.id });
         void KansoAudio.getEqualizerState().then((eqState) => set({ eq: eqState }));
-        get().showToast(`Profile: ${profile.name} (${profile.gearType.replace('_', ' ')})`);
+        const gearLabel = profile.gearType.replace('_', ' ');
+        get().showToast(`Profile: ${gearLabel} · ${profile.name}`);
       });
     }
   },
