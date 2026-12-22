@@ -253,8 +253,9 @@ class KansoAudioPlugin : Plugin() {
             val allById = KansoRuntime.database.getAllSongs().associateBy { it.id }
             val ordered = ids.mapNotNull { allById[it] }
             launch(Dispatchers.Main.immediate) {
-                startPlaybackService()
-                PlaybackService.instance?.playQueue(ordered, startSongId, shuffle)
+                PlaybackService.runOrQueue(context) { svc ->
+                    svc.playQueue(ordered, startSongId, shuffle)
+                }
                 call.resolve()
             }
         }
@@ -262,38 +263,38 @@ class KansoAudioPlugin : Plugin() {
 
     @PluginMethod
     fun playPause(call: PluginCall) {
-        PlaybackService.instance?.playPause()
+        PlaybackService.runOrQueue(context) { it.playPause() }
         call.resolve()
     }
 
     @PluginMethod
     fun next(call: PluginCall) {
-        PlaybackService.instance?.next()
+        PlaybackService.runOrQueue(context) { it.next() }
         call.resolve()
     }
 
     @PluginMethod
     fun previous(call: PluginCall) {
-        PlaybackService.instance?.previous()
+        PlaybackService.runOrQueue(context) { it.previous() }
         call.resolve()
     }
 
     @PluginMethod
     fun seekTo(call: PluginCall) {
         val pos = call.getLong("positionMs") ?: call.getDouble("positionMs")?.toLong() ?: 0L
-        PlaybackService.instance?.seekTo(pos)
+        PlaybackService.runOrQueue(context) { it.seekTo(pos) }
         call.resolve()
     }
 
     @PluginMethod
     fun toggleShuffle(call: PluginCall) {
-        PlaybackService.instance?.toggleShuffle()
+        PlaybackService.runOrQueue(context) { it.toggleShuffle() }
         call.resolve()
     }
 
     @PluginMethod
     fun cycleRepeatMode(call: PluginCall) {
-        PlaybackService.instance?.cycleRepeatMode()
+        PlaybackService.runOrQueue(context) { it.cycleRepeatMode() }
         call.resolve()
     }
 
@@ -302,14 +303,14 @@ class KansoAudioPlugin : Plugin() {
         val songId = call.getString("songId") ?: return call.reject("Missing songId")
         val playNext = call.getBoolean("playNext") ?: false
         val song = KansoRuntime.database.getSongById(songId)
-        if (song != null) PlaybackService.instance?.addToQueue(song, playNext)
+        if (song != null) PlaybackService.runOrQueue(context) { it.addToQueue(song, playNext) }
         call.resolve()
     }
 
     @PluginMethod
     fun removeFromQueue(call: PluginCall) {
         val songId = call.getString("songId") ?: return call.reject("Missing songId")
-        PlaybackService.instance?.removeFromQueue(songId)
+        PlaybackService.runOrQueue(context) { it.removeFromQueue(songId) }
         call.resolve()
     }
 

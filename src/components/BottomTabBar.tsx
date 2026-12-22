@@ -1,10 +1,9 @@
-import { Compass, Library, Search } from 'lucide-react';
+import { Disc, Library } from 'lucide-react';
 import { useKansoStore, type MainTab } from '../store/useKansoStore';
 
-const TABS: Array<{ id: MainTab; label: string; icon: typeof Compass }> = [
-  { id: 'listen', label: 'Listen Now', icon: Compass },
+const TABS: Array<{ id: MainTab; label: string; icon: typeof Disc }> = [
+  { id: 'listen', label: 'Listen', icon: Disc },
   { id: 'library', label: 'Library', icon: Library },
-  { id: 'search', label: 'Search', icon: Search },
 ];
 
 export function BottomTabBar() {
@@ -12,7 +11,7 @@ export function BottomTabBar() {
 
   return (
     <nav
-      className="kanso-glass border-t px-4 pt-2"
+      className="kanso-glass border-t px-6 pt-2"
       style={{
         borderColor: 'var(--kanso-hairline)',
         paddingBottom: 'max(10px, env(safe-area-inset-bottom))',
@@ -27,12 +26,12 @@ export function BottomTabBar() {
               key={id}
               type="button"
               onClick={() => setActiveTab(id)}
-              className="flex flex-col items-center gap-1 px-4 py-1 transition-colors cursor-pointer"
-              style={{ color: active ? 'var(--kanso-accent)' : 'var(--kanso-text-tertiary)' }}
+              className="flex flex-col items-center gap-1 px-8 py-1 transition-colors cursor-pointer"
+              style={{ color: active ? 'var(--kanso-text-primary)' : 'var(--kanso-text-tertiary)' }}
               aria-current={active ? 'page' : undefined}
             >
-              <Icon className="w-5.5 h-5.5" strokeWidth={active ? 2.2 : 1.75} />
-              <span className="text-[10.5px] font-medium tracking-tight">{label}</span>
+              <Icon className="w-5 h-5" strokeWidth={active ? 2.1 : 1.7} />
+              <span className="text-[11px] font-medium tracking-tight">{label}</span>
             </button>
           );
         })}
